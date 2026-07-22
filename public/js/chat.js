@@ -6,9 +6,24 @@
   const form = document.getElementById('chat-form');
   const input = document.getElementById('chat-input');
   const sendBtn = document.getElementById('send-btn');
+  const bannerEl = document.getElementById('connection-banner');
 
   const STORAGE_KEY = 'ajcgpt-visitor-id';
+  const WAKE_DELAY_MS = 1200;
   let thinkingEl = null;
+  let wakeTimer = null;
+
+  function showBanner(text) {
+    bannerEl.innerHTML = '<span class="spinner"></span><span></span>';
+    bannerEl.lastElementChild.textContent = text;
+    bannerEl.style.display = 'flex';
+    sendBtn.disabled = true;
+  }
+
+  function hideBanner() {
+    bannerEl.style.display = 'none';
+    sendBtn.disabled = false;
+  }
 
   function escapeHtml(str) {
     const div = document.createElement('div');
@@ -83,9 +98,21 @@
     showThinking();
   });
 
+  wakeTimer = setTimeout(() => {
+    showBanner('Waking up the server, this can take up to a minute on the first visit...');
+  }, WAKE_DELAY_MS);
+
   socket.on('connect', () => {
+    clearTimeout(wakeTimer);
+    hideBanner();
+
     const storedId = localStorage.getItem(STORAGE_KEY);
     socket.emit('visitor-hello', { visitorId: storedId });
+  });
+
+  socket.on('disconnect', () => {
+    clearTimeout(wakeTimer);
+    showBanner('Reconnecting...');
   });
 
   socket.on('visitor-id', (data) => {
