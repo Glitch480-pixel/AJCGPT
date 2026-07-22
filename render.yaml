@@ -11,9 +11,3 @@ services:
         value: production
       - key: SESSION_SECRET
         generateValue: true
-      - key: DATA_DIR
-        value: /var/data
-    disk:
-      name: chatio-data
-      mountPath: /var/data
-      sizeGB: 1

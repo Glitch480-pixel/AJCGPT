@@ -46,27 +46,32 @@ The server listens on `PORT` (default `3000`). Visit `http://localhost:3000/`
 
 ## Deploying to Render
 
-This repo includes a `render.yaml` blueprint, so the easiest path is:
+This repo includes a `render.yaml` blueprint targeting Render's **Free**
+plan, so the easiest path is:
 
-1. Push this branch to GitHub (already done if you're reading this from the
-   repo) and make sure it's the branch/PR you actually want Render to build
-   — Render deploys whatever branch you point it at, not necessarily the
+1. Make sure you're deploying the branch that actually has this app —
+   Render deploys whatever branch you point it at, not necessarily the
    repo's default branch.
-2. In the Render dashboard: **New > Blueprint**, pick this repo, and Render
-   will read `render.yaml` and create the web service for you — including a
-   1GB persistent disk mounted at `/var/data` (set via `DATA_DIR`) so
-   accounts and messages survive deploys and restarts, and an
-   auto-generated `SESSION_SECRET`.
-3. If you'd rather set it up by hand instead of using the blueprint: **New
-   > Web Service**, connect this repo/branch, build command `npm install`,
-   start command `npm start`, add a disk mounted at `/var/data`, and set
-   `DATA_DIR=/var/data` plus a random `SESSION_SECRET` in the environment
-   variables.
+2. In the Render dashboard: **New > Blueprint**, pick this repo and that
+   branch, and Render will read `render.yaml` and create the web service
+   for you, including an auto-generated `SESSION_SECRET`.
+3. Or set it up by hand: **New > Web Service**, connect this repo/branch,
+   build command `npm install`, start command `npm start`, and set a
+   random `SESSION_SECRET` environment variable.
 
-Without a persistent disk, Render's filesystem is wiped on every deploy —
-you'd lose every account and message each time you push. The `DATA_DIR` env
-var exists specifically so the JSON store can live on a mounted disk instead
-of the ephemeral container filesystem.
+**A note on data persistence:** Render's Free plan doesn't support
+persistent disks, and free services spin down after 15 minutes of
+inactivity. Every time the service spins back up (or you push a new
+deploy), it starts from a fresh filesystem — so `data/db.json` resets and
+every account/message is lost. That's an acceptable trade-off for testing
+or a casual demo, but if you want accounts and chat history to actually
+stick around, you have two options later on:
+  - Upgrade the Render service to a **Starter** plan or higher, which adds
+    a **Disks** section in the dashboard — mount a disk at, say,
+    `/var/data`, and set the `DATA_DIR` environment variable to that path
+    (the app already reads `DATA_DIR` if it's set).
+  - Or swap the storage layer (`lib/store.js`) for a free hosted database
+    (e.g. MongoDB Atlas, Turso, Supabase) instead of a local JSON file.
 
 ## How it works
 
