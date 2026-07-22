@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AJCGPT Operator Console</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="operator-app">
+    <aside class="operator-sidebar">
+      <div class="operator-sidebar-header">
+        <h1>AJCGPT Operator</h1>
+        <form method="POST" action="/operator/logout">
+          <button type="submit" class="logout-link" style="background:none;border:none;padding:0;cursor:pointer;">Log out</button>
+        </form>
+      </div>
+      <div class="visitor-list" id="visitor-list">
+        <div class="visitor-empty">Waiting for visitors...</div>
+      </div>
+    </aside>
+
+    <main class="operator-main">
+      <div class="operator-main-header" id="main-header">Select a visitor</div>
+      <div class="operator-messages" id="operator-messages">
+        <div class="no-selection">No conversation selected</div>
+      </div>
+      <div class="operator-input-area" id="input-area" style="display: none;">
+        <div class="operator-input-row">
+          <textarea id="reply-input" rows="1" placeholder="Type a reply..."></textarea>
+          <button id="reply-send" type="button">Send</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/operator.js"></script>
+</body>
+</html>

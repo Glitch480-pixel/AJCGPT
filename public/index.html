@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AJCGPT</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="chat-app">
+    <header class="chat-header">
+      <div class="logo">A</div>
+      <h1>AJCGPT</h1>
+    </header>
+
+    <main class="chat-messages" id="messages">
+      <div class="chat-empty" id="empty-state">Ask me anything to get started.</div>
+    </main>
+
+    <div class="chat-input-area">
+      <form class="chat-input-row" id="chat-form">
+        <textarea
+          id="chat-input"
+          rows="1"
+          placeholder="Message AJCGPT..."
+          autocomplete="off"
+        ></textarea>
+        <button class="send-btn" id="send-btn" type="submit" aria-label="Send">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <path d="M4 12L20 4L13 20L11 13L4 12Z" fill="currentColor" />
+          </svg>
+        </button>
+      </form>
+      <div class="disclaimer">AI can make mistakes please fact check the responses</div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/chat.js"></script>
+</body>
+</html>
