@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign up · Chat.io</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <script>
+    (function () {
+      var mode = localStorage.getItem('chatio-mode');
+      if (mode) document.documentElement.dataset.mode = mode;
+      var accent = localStorage.getItem('chatio-accent');
+      if (accent) document.documentElement.style.setProperty('--accent', accent);
+    })();
+  </script>
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <div class="mark">C</div>
+        <span>Chat.io</span>
+      </div>
+      <h1>Create your account</h1>
+      <p class="sub">Just a username and password — that's it.</p>
+
+      <div class="auth-error" id="error"></div>
+
+      <form id="signup-form">
+        <div class="field">
+          <label for="username">Username</label>
+          <input type="text" id="username" name="username" autocomplete="username" minlength="3" maxlength="20" pattern="[a-zA-Z0-9_]+" required autofocus />
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" autocomplete="new-password" minlength="6" required />
+        </div>
+        <div class="field">
+          <label for="confirm">Confirm password</label>
+          <input type="password" id="confirm" name="confirm" autocomplete="new-password" minlength="6" required />
+        </div>
+        <button class="btn-primary" type="submit" id="submit-btn">Sign up</button>
+      </form>
+
+      <div class="auth-switch">Already have an account? <a href="/login">Log in</a></div>
+    </div>
+  </div>
+
+  <script src="/js/auth.js" data-mode="signup"></script>
+</body>
+</html>

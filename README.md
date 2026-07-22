@@ -1,49 +1,62 @@
-# AJCGPT
+# Chat.io
 
-A 2-page real-time chat "prank" app built with Node.js + Express + Socket.io.
+A small, private, real-time messaging app. Built with Node.js, Express, and
+Socket.io — no external accounts, no email required. Sign up with just a
+username and password, search for other people by username, and chat in
+real time.
 
-- **`/`** — a generic-looking AI chatbot UI (title: AJCGPT). Visitors type messages,
-  see their own bubbles, and a "thinking..." typing indicator while waiting for a reply.
-- **`/operator`** — a password-protected console. It lists every visitor currently
-  chatting (with a short, distinct visitor ID/label), shows their messages in
-  real time, and lets you type replies that are pushed back to that visitor's
-  chat window — after a short artificial delay and typing indicator, so it
-  looks like an AI is generating the response.
+- **`/signup`** / **`/login`** — create an account or log in with a
+  username and password.
+- **`/chat`** — the main app: search for people, start conversations, chat
+  in real time, and customize the look of the app.
 
-Multiple visitors can be connected at once; each gets their own session ID so
-you can tell them apart on the operator page.
+## Features
+
+- Simple username + password accounts (passwords are hashed with bcrypt).
+- Search for other users by username and start a conversation instantly.
+- Real-time messaging over WebSockets, with typing indicators and online
+  status.
+- Unread message badges, browser notifications, and a live unread count in
+  the tab title, so you always know when a message comes in.
+- Favorite conversations to pin them to the top of your list.
+- Fully customizable appearance: pick an accent color, a chat bubble color,
+  or dark/light mode, from presets or a custom color picker. Preferences
+  are saved to your account.
+- Responsive layout that works on both desktop and mobile.
 
 ## Setup
 
 ```bash
 npm install
 cp .env.example .env
-# edit .env and set OPERATOR_PASSWORD to something only you know
+# edit .env and set SESSION_SECRET to a long random string
 npm start
 ```
 
 The server listens on `PORT` (default `3000`). Visit `http://localhost:3000/`
-for the chat page and `http://localhost:3000/operator` for the operator
-console.
+— you'll be redirected to sign up or log in, then land on `/chat`.
 
 ## Environment variables
 
-| Variable            | Description                                              | Default    |
-|---------------------|-----------------------------------------------------------|------------|
-| `PORT`               | HTTP port to listen on                                    | `3000`     |
-| `OPERATOR_PASSWORD`  | Password required to access `/operator`                   | `changeme` |
-| `SESSION_SECRET`     | Secret used to sign the session cookie                    | random     |
+| Variable         | Description                              | Default    |
+|-------------------|-------------------------------------------|------------|
+| `PORT`            | HTTP port to listen on                    | `3000`     |
+| `SESSION_SECRET`  | Secret used to sign the session cookie    | random     |
 
 ## How it works
 
-- Each visitor's browser stores a `visitorId` in `localStorage` so refreshing
-  the page keeps the same conversation thread.
-- The operator page authenticates via a normal server-side session (Express
-  session + password login); the same session is shared with Socket.io so
-  the server can verify a socket really belongs to a logged-in operator
-  before letting it read visitor messages or send replies.
-- When the operator sends a reply, the server immediately emits a typing
-  indicator to that visitor, waits a randomized ~1-2.7s delay, then delivers
-  the message — simulating an AI "thinking" before responding.
-- All conversation state is kept in memory, so restarting the server clears
-  history.
+- Accounts and messages are stored in `data/db.json`, a small JSON file
+  loaded into memory and written back on every change. This app is built
+  for a small, private group of people, so there's no database server to
+  run — just don't delete `data/db.json` if you want to keep your history.
+- Auth uses a normal server-side session (Express session + password
+  login, passwords hashed with bcrypt); the same session is shared with
+  Socket.io so the server can verify a socket belongs to a logged-in user
+  before letting it send or receive messages.
+- Each pair of users has one running conversation. Messages are delivered
+  instantly over Socket.io to every open tab/device for both people.
+- Unread counts and read state are tracked per-user so badges and browser
+  notifications stay accurate across devices.
+- Appearance settings (accent color, bubble color, light/dark mode) are
+  saved to your account, so they follow you across devices; they're also
+  cached in `localStorage` for an instant, flash-free load.

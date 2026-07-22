@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Log in · Chat.io</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <script>
+    (function () {
+      var mode = localStorage.getItem('chatio-mode');
+      if (mode) document.documentElement.dataset.mode = mode;
+      var accent = localStorage.getItem('chatio-accent');
+      if (accent) document.documentElement.style.setProperty('--accent', accent);
+    })();
+  </script>
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <div class="mark">C</div>
+        <span>Chat.io</span>
+      </div>
+      <h1>Welcome back</h1>
+      <p class="sub">Log in to keep chatting.</p>
+
+      <div class="auth-error" id="error"></div>
+
+      <form id="login-form">
+        <div class="field">
+          <label for="username">Username</label>
+          <input type="text" id="username" name="username" autocomplete="username" required autofocus />
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" autocomplete="current-password" required />
+        </div>
+        <button class="btn-primary" type="submit" id="submit-btn">Log in</button>
+      </form>
+
+      <div class="auth-switch">Don't have an account? <a href="/signup">Sign up</a></div>
+    </div>
+  </div>
+
+  <script src="/js/auth.js" data-mode="login"></script>
+</body>
+</html>

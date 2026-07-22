@@ -4,18 +4,13 @@ const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 const session = require('express-session');
+const bcrypt = require('bcryptjs');
 const http = require('http');
 const { Server } = require('socket.io');
 
-const PORT = process.env.PORT || 3000;
-const OPERATOR_PASSWORD = process.env.OPERATOR_PASSWORD || 'changeme';
+const store = require('./lib/store');
 
-if (!process.env.OPERATOR_PASSWORD) {
-  console.warn(
-    'WARNING: OPERATOR_PASSWORD is not set. Using default password "changeme". ' +
-    'Set OPERATOR_PASSWORD in your environment (see .env.example) before deploying.'
-  );
-}
+const PORT = process.env.PORT || 3000;
 
 const app = express();
 const server = http.createServer(app);
@@ -33,192 +28,200 @@ const sessionMiddleware = session({
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
-    maxAge: 1000 * 60 * 60 * 12,
+    maxAge: 1000 * 60 * 60 * 24 * 30,
   },
 });
 
 app.use(sessionMiddleware);
-app.use(express.urlencoded({ extended: false }));
-app.use(express.static(path.join(__dirname, 'public')));
-
-// Share the express session with every socket.io connection (including the
-// websocket upgrade), so we can tell whether a given socket belongs to a
-// logged-in operator.
+app.use(express.json());
 io.engine.use(sessionMiddleware);
 
+// ---- Page routes ---------------------------------------------------------
+
+function requireAuth(req, res, next) {
+  if (req.session.username) return next();
+  res.redirect('/login');
+}
+
 app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  res.redirect(req.session.username ? '/chat' : '/login');
 });
 
-app.get('/operator', (req, res) => {
-  if (req.session.isOperator) {
-    res.sendFile(path.join(__dirname, 'public', 'operator.html'));
-  } else {
-    res.sendFile(path.join(__dirname, 'public', 'operator-login.html'));
+app.get('/login', (req, res) => {
+  if (req.session.username) return res.redirect('/chat');
+  res.sendFile(path.join(__dirname, 'public', 'login.html'));
+});
+
+app.get('/signup', (req, res) => {
+  if (req.session.username) return res.redirect('/chat');
+  res.sendFile(path.join(__dirname, 'public', 'signup.html'));
+});
+
+app.get('/chat', requireAuth, (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'chat.html'));
+});
+
+// Static assets (css/js/icons). Placed after the page routes above so those
+// routes control access to the HTML pages themselves.
+app.use(express.static(path.join(__dirname, 'public')));
+
+// ---- Auth API -------------------------------------------------------------
+
+app.post('/api/signup', (req, res) => {
+  const username = (req.body && req.body.username || '').toString().trim();
+  const password = (req.body && req.body.password || '').toString();
+
+  if (!store.USERNAME_RE.test(username)) {
+    return res.status(400).json({ error: 'Username must be 3-20 characters: letters, numbers, or underscores.' });
   }
-});
-
-app.post('/operator/login', (req, res) => {
-  const password = req.body ? req.body.password : undefined;
-  if (password && password === OPERATOR_PASSWORD) {
-    req.session.isOperator = true;
-    res.redirect('/operator');
-  } else {
-    res.redirect('/operator?error=1');
+  if (password.length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters.' });
   }
+  if (store.usernameTaken(username)) {
+    return res.status(409).json({ error: 'That username is already taken.' });
+  }
+
+  const passwordHash = bcrypt.hashSync(password, 10);
+  const user = store.createUser(username, passwordHash);
+  req.session.username = user.username;
+  res.json({ user: store.publicUser(user) });
 });
 
-app.post('/operator/logout', (req, res) => {
-  req.session.destroy(() => res.redirect('/operator'));
+app.post('/api/login', (req, res) => {
+  const username = (req.body && req.body.username || '').toString().trim();
+  const password = (req.body && req.body.password || '').toString();
+
+  const user = store.getUser(username);
+  if (!user || !bcrypt.compareSync(password, user.passwordHash)) {
+    return res.status(401).json({ error: 'Incorrect username or password.' });
+  }
+
+  req.session.username = user.username;
+  res.json({ user: store.publicUser(user) });
 });
 
-// ---- In-memory visitor / conversation state ----------------------------
-// visitorId -> { messages: [{sender, text, timestamp}], socketIds: Set,
-//                label, connectedAt, lastSeen }
-const visitors = new Map();
-const operatorSocketIds = new Set();
+app.post('/api/logout', (req, res) => {
+  req.session.destroy(() => res.json({ ok: true }));
+});
 
-function escapeForLabel(id) {
-  return id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase() || 'GUEST';
+// ---- App API ---------------------------------------------------------------
+
+function requireApiAuth(req, res, next) {
+  if (req.session.username) return next();
+  res.status(401).json({ error: 'Not signed in.' });
 }
 
-function visitorSummary(visitorId) {
-  const v = visitors.get(visitorId);
-  if (!v) return null;
-  const lastMessage = v.messages.length ? v.messages[v.messages.length - 1] : null;
-  return {
-    visitorId,
-    label: v.label,
-    online: v.socketIds.size > 0,
-    connectedAt: v.connectedAt,
-    lastSeen: v.lastSeen,
-    lastMessage,
-  };
+app.use('/api', (req, res, next) => {
+  if (req.path === '/signup' || req.path === '/login') return next();
+  requireApiAuth(req, res, next);
+});
+
+app.get('/api/me', (req, res) => {
+  res.json({ user: store.publicUser(store.getUser(req.session.username)) });
+});
+
+app.get('/api/search', (req, res) => {
+  const q = (req.query.q || '').toString();
+  res.json({ users: store.searchUsers(q, req.session.username) });
+});
+
+app.get('/api/conversations', (req, res) => {
+  res.json({ conversations: store.getConversationsForUser(req.session.username) });
+});
+
+app.get('/api/messages/:username', (req, res) => {
+  const other = store.getUser(req.params.username);
+  if (!other) return res.status(404).json({ error: 'User not found.' });
+  const messages = store.getMessages(req.session.username, other.username);
+  store.markRead(req.session.username, other.username);
+  res.json({ messages, user: { username: other.username, displayName: other.displayName } });
+});
+
+app.patch('/api/settings', (req, res) => {
+  const { accentColor, bubbleColor, themeMode } = req.body || {};
+  const hexRe = /^#[0-9a-fA-F]{6}$/;
+  if (accentColor && !hexRe.test(accentColor)) return res.status(400).json({ error: 'Invalid accent color.' });
+  if (bubbleColor && !hexRe.test(bubbleColor)) return res.status(400).json({ error: 'Invalid bubble color.' });
+
+  const user = store.updateSettings(req.session.username, { accentColor, bubbleColor, themeMode });
+  res.json({ user: store.publicUser(user) });
+});
+
+app.post('/api/favorites/:username', (req, res) => {
+  const other = store.getUser(req.params.username);
+  if (!other) return res.status(404).json({ error: 'User not found.' });
+  const favorites = store.toggleFavorite(req.session.username, other.username);
+  res.json({ favorites });
+});
+
+// ---- Real-time layer --------------------------------------------------------
+
+// username -> Set of socket ids currently connected for that user
+const onlineSockets = new Map();
+
+function isOnline(username) {
+  return onlineSockets.has(username) && onlineSockets.get(username).size > 0;
 }
 
-function broadcastVisitorList() {
-  const list = Array.from(visitors.keys())
-    .map(visitorSummary)
-    .sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
-  for (const sid of operatorSocketIds) {
-    io.to(sid).emit('visitor-list', list);
-  }
+function broadcastPresence(username, online) {
+  io.emit('presence', { username, online });
 }
 
 io.on('connection', (socket) => {
   const httpSession = socket.request.session;
+  const username = httpSession && httpSession.username;
 
-  // ---- Visitor-side events ----
-  socket.on('visitor-hello', (data) => {
-    let visitorId = data && typeof data.visitorId === 'string' ? data.visitorId : null;
+  if (!username || !store.getUser(username)) {
+    socket.emit('unauthorized');
+    socket.disconnect(true);
+    return;
+  }
 
-    if (!visitorId || !visitors.has(visitorId)) {
-      visitorId = crypto.randomUUID();
-      visitors.set(visitorId, {
-        messages: [],
-        socketIds: new Set(),
-        label: 'Visitor ' + escapeForLabel(visitorId),
-        connectedAt: Date.now(),
-        lastSeen: Date.now(),
-      });
-    }
+  socket.data.username = username;
+  socket.join(`user:${username}`);
 
-    const v = visitors.get(visitorId);
-    v.socketIds.add(socket.id);
-    v.lastSeen = Date.now();
-    socket.data.role = 'visitor';
-    socket.data.visitorId = visitorId;
+  if (!onlineSockets.has(username)) onlineSockets.set(username, new Set());
+  const wasOffline = onlineSockets.get(username).size === 0;
+  onlineSockets.get(username).add(socket.id);
+  if (wasOffline) broadcastPresence(username, true);
 
-    socket.emit('visitor-id', { visitorId });
-    socket.emit('history', v.messages);
+  socket.emit('online-list', Array.from(onlineSockets.keys()).filter((u) => isOnline(u)));
 
-    broadcastVisitorList();
-  });
-
-  socket.on('visitor-message', (data) => {
-    const visitorId = socket.data.visitorId;
-    if (!visitorId || !visitors.has(visitorId)) return;
-
-    const text = ((data && data.text) || '').toString().trim().slice(0, 2000);
-    if (!text) return;
-
-    const v = visitors.get(visitorId);
-    const msg = { sender: 'visitor', text, timestamp: Date.now() };
-    v.messages.push(msg);
-    v.lastSeen = Date.now();
-
-    for (const sid of operatorSocketIds) {
-      io.to(sid).emit('new-message', { visitorId, label: v.label, ...msg });
-    }
-    broadcastVisitorList();
-  });
-
-  // ---- Operator-side events ----
-  socket.on('register-operator', () => {
-    if (!httpSession || !httpSession.isOperator) {
-      socket.emit('unauthorized');
-      return;
-    }
-    socket.data.role = 'operator';
-    operatorSocketIds.add(socket.id);
-
-    const list = Array.from(visitors.keys())
-      .map(visitorSummary)
-      .sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
-    socket.emit('visitor-list', list);
-  });
-
-  socket.on('get-history', (data) => {
-    if (socket.data.role !== 'operator') return;
-    const visitorId = data && data.visitorId;
-    const v = visitors.get(visitorId);
-    if (!v) return;
-    socket.emit('visitor-history', { visitorId, label: v.label, messages: v.messages });
-  });
-
-  socket.on('operator-reply', (data) => {
-    if (socket.data.role !== 'operator') return;
-
-    const visitorId = data && data.visitorId;
+  socket.on('send-message', (data) => {
+    const to = (data && data.to || '').toString().trim().toLowerCase();
     const text = ((data && data.text) || '').toString().trim().slice(0, 4000);
-    const v = visitors.get(visitorId);
-    if (!v || !text) return;
+    if (!text || !to || to === username) return;
+    if (!store.getUser(to)) return;
 
-    for (const sid of v.socketIds) {
-      io.to(sid).emit('bot-typing');
-    }
+    const msg = store.addMessage(username, to, text);
 
-    const delay = 900 + Math.random() * 1800;
-    setTimeout(() => {
-      const msg = { sender: 'operator', text, timestamp: Date.now() };
-      v.messages.push(msg);
-      v.lastSeen = Date.now();
+    io.to(`user:${to}`).to(`user:${username}`).emit('new-message', msg);
+  });
 
-      for (const sid of v.socketIds) {
-        io.to(sid).emit('bot-message', msg);
-      }
-      for (const osid of operatorSocketIds) {
-        io.to(osid).emit('reply-delivered', { visitorId, ...msg });
-      }
-      broadcastVisitorList();
-    }, delay);
+  socket.on('typing', (data) => {
+    const to = (data && data.to || '').toString().trim().toLowerCase();
+    if (!to) return;
+    io.to(`user:${to}`).emit('typing', { from: username });
+  });
+
+  socket.on('mark-read', (data) => {
+    const other = (data && data.username || '').toString().trim().toLowerCase();
+    if (!other) return;
+    store.markRead(username, other);
+    io.to(`user:${other}`).emit('read-receipt', { by: username });
   });
 
   socket.on('disconnect', () => {
-    if (socket.data.role === 'operator') {
-      operatorSocketIds.delete(socket.id);
-      return;
-    }
-    const visitorId = socket.data.visitorId;
-    if (visitorId && visitors.has(visitorId)) {
-      const v = visitors.get(visitorId);
-      v.socketIds.delete(socket.id);
-      v.lastSeen = Date.now();
-      broadcastVisitorList();
+    const set = onlineSockets.get(username);
+    if (!set) return;
+    set.delete(socket.id);
+    if (set.size === 0) {
+      onlineSockets.delete(username);
+      broadcastPresence(username, false);
     }
   });
 });
 
 server.listen(PORT, () => {
-  console.log(`AJCGPT server listening on port ${PORT}`);
+  console.log(`Chat.io server listening on port ${PORT}`);
 });
