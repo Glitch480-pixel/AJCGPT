@@ -490,8 +490,21 @@
       autoResize();
       sendTypingPing();
     });
+
+    // Mobile keyboards (autocorrect/predictive text) run composition through
+    // the same Enter keydown we use for "send" — without this guard, a
+    // keyboard's mid-word composition events get treated as the user
+    // pressing Enter, splitting a single message into one send per
+    // character/word.
+    let isComposing = false;
+    chatInput.addEventListener('compositionstart', () => {
+      isComposing = true;
+    });
+    chatInput.addEventListener('compositionend', () => {
+      isComposing = false;
+    });
     chatInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
+      if (e.key === 'Enter' && !e.shiftKey && !isComposing && e.keyCode !== 229) {
         e.preventDefault();
         sendMessage();
       }
