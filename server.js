@@ -21,11 +21,20 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
+// Render/Heroku/etc. terminate TLS at a proxy and forward plain HTTP, so
+// Express needs this to know the original request was HTTPS.
+app.set('trust proxy', 1);
+
 const sessionMiddleware = session({
   secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
   resave: false,
   saveUninitialized: false,
-  cookie: { httpOnly: true, sameSite: 'lax', maxAge: 1000 * 60 * 60 * 12 },
+  cookie: {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: 1000 * 60 * 60 * 12,
+  },
 });
 
 app.use(sessionMiddleware);
